@@ -28,6 +28,24 @@ export interface WorkEntryWithClient extends WorkEntry {
   client_name: string;
 }
 
+export interface WorkEntriesPagination {
+  total: number;
+  totalHours: number;
+  limit: number;
+  offset: number;
+}
+
+export interface WorkEntriesResponse {
+  workEntries: WorkEntryWithClient[];
+  pagination: WorkEntriesPagination;
+}
+
+export interface WorkEntriesQuery {
+  clientId?: number;
+  limit?: number;
+  offset?: number;
+}
+
 export interface ClientReport {
   client: Client;
   workEntries: WorkEntry[];

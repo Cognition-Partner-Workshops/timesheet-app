@@ -32,7 +32,13 @@ const emailSchema = Joi.object({
   email: Joi.string().email().required()
 });
 
+const workEntryListQuerySchema = Joi.object({
+  limit: Joi.number().integer().min(1).max(200).default(50),
+  offset: Joi.number().integer().min(0).default(0)
+});
+
 module.exports = {
+  workEntryListQuerySchema,
   clientSchema,
   workEntrySchema,
   updateWorkEntrySchema,

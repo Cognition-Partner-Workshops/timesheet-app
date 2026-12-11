@@ -39,7 +39,13 @@ describe('Work Entry Routes', () => {
   });
 
   describe('GET /api/work-entries', () => {
-    test('should return all work entries for user', async () => {
+    const mockTotals = (totals = { total: 0, totalHours: 0 }) => {
+      mockDb.get.mockImplementation((query, params, callback) => {
+        callback(null, totals);
+      });
+    };
+
+    test('should return the first page of work entries with totals', async () => {
       const mockEntries = [
         { id: 1, client_id: 1, hours: 5, description: 'Work 1', date: '2024-01-01', client_name: 'Client A' },
         { id: 2, client_id: 2, hours: 3, description: 'Work 2', date: '2024-01-02', client_name: 'Client B' }
@@ -48,24 +54,95 @@ describe('Work Entry Routes', () => {
       mockDb.all.mockImplementation((query, params, callback) => {
         callback(null, mockEntries);
       });
+      mockTotals({ total: 120, totalHours: 480.5 });
 
       const response = await request(app).get('/api/work-entries');
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ workEntries: mockEntries });
+      expect(response.body).toEqual({
+        workEntries: mockEntries,
+        pagination: { total: 120, totalHours: 480.5, limit: 50, offset: 0 }
+      });
+    });
+
+    test('should bound the list query with LIMIT and OFFSET', async () => {
+      mockDb.all.mockImplementation((query, params, callback) => {
+        callback(null, []);
+      });
+      mockTotals();
+
+      await request(app).get('/api/work-entries');
+
+      expect(mockDb.all).toHaveBeenCalledWith(
+        expect.stringMatching(/ORDER BY we\.date DESC, we\.created_at DESC, we\.id DESC\s+LIMIT \? OFFSET \?/),
+        ['test@example.com', 50, 0],
+        expect.any(Function)
+      );
+    });
+
+    test('should apply requested limit and offset', async () => {
+      mockDb.all.mockImplementation((query, params, callback) => {
+        callback(null, []);
+      });
+      mockTotals({ total: 30, totalHours: 60 });
+
+      const response = await request(app).get('/api/work-entries?limit=10&offset=20');
+
+      expect(mockDb.all).toHaveBeenCalledWith(
+        expect.any(String),
+        ['test@example.com', 10, 20],
+        expect.any(Function)
+      );
+      expect(response.body.pagination).toEqual({ total: 30, totalHours: 60, limit: 10, offset: 20 });
+    });
+
+    test.each([
+      'limit=0',
+      'limit=201',
+      'limit=abc',
+      'limit=1.5',
+      'offset=-1',
+      'offset=abc'
+    ])('should return 400 for invalid pagination (%s)', async (queryString) => {
+      const response = await request(app).get(`/api/work-entries?${queryString}`);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: expect.any(String) });
+      expect(mockDb.all).not.toHaveBeenCalled();
     });
 
     test('should filter by client ID when provided', async () => {
       mockDb.all.mockImplementation((query, params, callback) => {
-        expect(params).toEqual(['test@example.com', 1]);
+        expect(params).toEqual(['test@example.com', 1, 50, 0]);
         callback(null, []);
       });
+      mockTotals();
 
       await request(app).get('/api/work-entries?clientId=1');
 
       expect(mockDb.all).toHaveBeenCalledWith(
         expect.stringContaining('AND we.client_id = ?'),
+        ['test@example.com', 1, 50, 0],
+        expect.any(Function)
+      );
+      expect(mockDb.get).toHaveBeenCalledWith(
+        expect.stringContaining('AND we.client_id = ?'),
         ['test@example.com', 1],
+        expect.any(Function)
+      );
+    });
+
+    test('should scope totals to the authenticated user', async () => {
+      mockDb.all.mockImplementation((query, params, callback) => {
+        callback(null, []);
+      });
+      mockTotals();
+
+      await request(app).get('/api/work-entries');
+
+      expect(mockDb.get).toHaveBeenCalledWith(
+        expect.stringContaining('WHERE we.user_email = ?'),
+        ['test@example.com'],
         expect.any(Function)
       );
     });
@@ -79,6 +156,20 @@ describe('Work Entry Routes', () => {
 
     test('should handle database error', async () => {
       mockDb.all.mockImplementation((query, params, callback) => {
+        callback(new Error('Database error'), null);
+      });
+
+      const response = await request(app).get('/api/work-entries');
+
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Internal server error' });
+    });
+
+    test('should handle database error when loading totals', async () => {
+      mockDb.all.mockImplementation((query, params, callback) => {
+        callback(null, []);
+      });
+      mockDb.get.mockImplementation((query, params, callback) => {
         callback(new Error('Database error'), null);
       });
 

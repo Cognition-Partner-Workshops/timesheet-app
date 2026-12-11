@@ -1,46 +1,74 @@
 const express = require('express');
 const { getDatabase } = require('../database/init');
 const { authenticateUser } = require('../middleware/auth');
-const { workEntrySchema, updateWorkEntrySchema } = require('../validation/schemas');
+const { workEntrySchema, updateWorkEntrySchema, workEntryListQuerySchema } = require('../validation/schemas');
 
 const router = express.Router();
 
 // All routes require authentication
 router.use(authenticateUser);
 
-// Get all work entries for authenticated user (with optional client filter)
+// Get one page of work entries for authenticated user (with optional client filter)
 router.get('/', (req, res) => {
-  const { clientId } = req.query;
+  const { clientId, limit, offset } = req.query;
+
+  const { error, value: page } = workEntryListQuerySchema.validate({ limit, offset });
+  if (error) {
+    return res.status(400).json({ error: error.details[0].message });
+  }
+
   const db = getDatabase();
-  
-  let query = `
-    SELECT we.id, we.client_id, we.hours, we.description, we.date, 
-           we.created_at, we.updated_at, c.name as client_name
-    FROM work_entries we
-    JOIN clients c ON we.client_id = c.id
-    WHERE we.user_email = ?
-  `;
-  
+
+  let whereClause = 'WHERE we.user_email = ?';
   const params = [req.userEmail];
-  
+
   if (clientId) {
     const clientIdNum = parseInt(clientId);
     if (isNaN(clientIdNum)) {
       return res.status(400).json({ error: 'Invalid client ID' });
     }
-    query += ' AND we.client_id = ?';
+    whereClause += ' AND we.client_id = ?';
     params.push(clientIdNum);
   }
-  
-  query += ' ORDER BY we.date DESC, we.created_at DESC';
-  
-  db.all(query, params, (err, rows) => {
+
+  const listQuery = `
+    SELECT we.id, we.client_id, we.hours, we.description, we.date, 
+           we.created_at, we.updated_at, c.name as client_name
+    FROM work_entries we
+    JOIN clients c ON we.client_id = c.id
+    ${whereClause}
+    ORDER BY we.date DESC, we.created_at DESC, we.id DESC
+    LIMIT ? OFFSET ?
+  `;
+
+  const totalsQuery = `
+    SELECT COUNT(*) as total, COALESCE(SUM(we.hours), 0) as totalHours
+    FROM work_entries we
+    ${whereClause}
+  `;
+
+  db.all(listQuery, [...params, page.limit, page.offset], (err, rows) => {
     if (err) {
       console.error('Database error:', err);
       return res.status(500).json({ error: 'Internal server error' });
     }
-    
-    res.json({ workEntries: rows });
+
+    db.get(totalsQuery, params, (err, totals) => {
+      if (err) {
+        console.error('Database error:', err);
+        return res.status(500).json({ error: 'Internal server error' });
+      }
+
+      res.json({
+        workEntries: rows,
+        pagination: {
+          total: totals.total,
+          totalHours: totals.totalHours,
+          limit: page.limit,
+          offset: page.offset
+        }
+      });
+    });
   });
 });
 
