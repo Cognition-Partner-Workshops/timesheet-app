@@ -18,6 +18,8 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '../api/client';
 
+const RECENT_ENTRIES_COUNT = 5;
+
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -27,15 +29,14 @@ const DashboardPage: React.FC = () => {
   });
 
   const { data: workEntriesData } = useQuery({
-    queryKey: ['workEntries'],
-    queryFn: () => apiClient.getWorkEntries(),
+    queryKey: ['workEntries', { limit: RECENT_ENTRIES_COUNT }],
+    queryFn: () => apiClient.getWorkEntries({ limit: RECENT_ENTRIES_COUNT }),
   });
 
   const clients = clientsData?.clients || [];
-  const workEntries = workEntriesData?.workEntries || [];
-
-  const totalHours = workEntries.reduce((sum: number, entry: { hours: number }) => sum + entry.hours, 0);
-  const recentEntries = workEntries.slice(0, 5);
+  const recentEntries = workEntriesData?.workEntries || [];
+  const totalEntries = workEntriesData?.pagination.total ?? 0;
+  const totalHours = workEntriesData?.pagination.totalHours ?? 0;
 
   const statsCards = [
     {
@@ -47,7 +48,7 @@ const DashboardPage: React.FC = () => {
     },
     {
       title: 'Total Work Entries',
-      value: workEntries.length,
+      value: totalEntries,
       icon: <AssignmentIcon />,
       color: '#388e3c',
       action: () => navigate('/work-entries'),
@@ -125,7 +126,7 @@ const DashboardPage: React.FC = () => {
               </Button>
             </Box>
             {recentEntries.length > 0 ? (
-              recentEntries.map((entry: { id: number; client_name: string; hours: number; date: string; description?: string }) => (
+              recentEntries.map((entry) => (
                 <Box key={entry.id} sx={{ mb: 2, pb: 2, borderBottom: '1px solid #eee' }}>
                   <Typography variant="subtitle1">{entry.client_name}</Typography>
                   <Typography variant="body2" color="text.secondary">

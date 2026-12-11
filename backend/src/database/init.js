@@ -71,6 +71,8 @@ async function initializeDatabase() {
       database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_client_id ON work_entries (client_id)`);
       database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_user_email ON work_entries (user_email)`);
       database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_date ON work_entries (date)`);
+      // Serves the per-user list filter and its date/created_at ordering without a sort
+      database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_user_date_created ON work_entries (user_email, date, created_at)`);
 
       console.log('Database tables created successfully');
       resolve();
