@@ -34,24 +34,26 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import apiClient from '../api/client';
+import { getApiErrorMessage } from '../api/errors';
 import { type WorkEntry } from '../types/api';
 
 const WorkEntriesPage: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<WorkEntry | null>(null);
   const [formData, setFormData] = useState({
-    clientId: 0,
+    clientId: '' as number | '',
     hours: '',
     description: '',
     date: new Date(),
   });
+  const [filterClientId, setFilterClientId] = useState<number | ''>('');
   const [error, setError] = useState('');
 
   const queryClient = useQueryClient();
 
   const { data: workEntriesData, isLoading: entriesLoading } = useQuery({
-    queryKey: ['workEntries'],
-    queryFn: () => apiClient.getWorkEntries(),
+    queryKey: ['workEntries', filterClientId],
+    queryFn: () => apiClient.getWorkEntries(filterClientId || undefined),
   });
 
   const { data: clientsData, isLoading: clientsLoading } = useQuery({
@@ -67,8 +69,7 @@ const WorkEntriesPage: React.FC = () => {
       handleClose();
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to create work entry');
+      setError(getApiErrorMessage(err, 'Failed to create work entry'));
     },
   });
 
@@ -80,8 +81,7 @@ const WorkEntriesPage: React.FC = () => {
       handleClose();
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to update work entry');
+      setError(getApiErrorMessage(err, 'Failed to update work entry'));
     },
   });
 
@@ -91,8 +91,7 @@ const WorkEntriesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['workEntries'] });
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to delete work entry');
+      setError(getApiErrorMessage(err, 'Failed to delete work entry'));
     },
   });
 
@@ -111,7 +110,7 @@ const WorkEntriesPage: React.FC = () => {
     } else {
       setEditingEntry(null);
       setFormData({
-        clientId: 0,
+        clientId: '',
         hours: '',
         description: '',
         date: new Date(),
@@ -125,7 +124,7 @@ const WorkEntriesPage: React.FC = () => {
     setOpen(false);
     setEditingEntry(null);
     setFormData({
-      clientId: 0,
+      clientId: '',
       hours: '',
       description: '',
       date: new Date(),
@@ -194,7 +193,7 @@ const WorkEntriesPage: React.FC = () => {
           </Button>
         </Box>
 
-        {error && (
+        {error && !open && (
           <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
             {error}
           </Alert>
@@ -211,6 +210,20 @@ const WorkEntriesPage: React.FC = () => {
           </Paper>
         ) : (
           <Paper>
+            <TextField
+              select
+              label="Filter by client"
+              value={filterClientId}
+              onChange={(event) => setFilterClientId(event.target.value === '' ? '' : Number(event.target.value))}
+              sx={{ m: 2, minWidth: 220 }}
+            >
+              <MenuItem value="">All clients</MenuItem>
+              {clients.map((client: { id: number; name: string }) => (
+                <MenuItem key={client.id} value={client.id}>
+                  {client.name}
+                </MenuItem>
+              ))}
+            </TextField>
             <TableContainer>
               <Table>
                 <TableHead>
@@ -274,7 +287,9 @@ const WorkEntriesPage: React.FC = () => {
                     <TableRow>
                       <TableCell colSpan={5} align="center">
                         <Typography color="text.secondary" sx={{ py: 3 }}>
-                          No work entries found. Add your first work entry to get started.
+                          {filterClientId
+                            ? 'No work entries for this client.'
+                            : 'No work entries found. Add your first work entry to get started.'}
                         </Typography>
                       </TableCell>
                     </TableRow>
@@ -291,13 +306,24 @@ const WorkEntriesPage: React.FC = () => {
           </DialogTitle>
           <form onSubmit={handleSubmit}>
             <DialogContent>
+              {error && open && (
+                <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
+                  {error}
+                </Alert>
+              )}
               <FormControl fullWidth margin="dense" required>
-                <InputLabel>Client</InputLabel>
-                <Select
+                <InputLabel id="work-entry-client-label">Client</InputLabel>
+                <Select<number | ''>
+                  labelId="work-entry-client-label"
                   value={formData.clientId}
-                  onChange={(e) => setFormData({ ...formData, clientId: Number(e.target.value) })}
+                  label="Client"
+                  onChange={(event) => setFormData((prev) => ({
+                    ...prev,
+                    clientId: event.target.value === '' ? '' : Number(event.target.value),
+                  }))}
                   disabled={createMutation.isPending || updateMutation.isPending}
                 >
+                  <MenuItem value="">Select a client</MenuItem>
                   {clients.map((client: { id: number; name: string }) => (
                     <MenuItem key={client.id} value={client.id}>
                       {client.name}
@@ -314,14 +340,14 @@ const WorkEntriesPage: React.FC = () => {
                 required
                 inputProps={{ min: 0.01, max: 24, step: 0.01 }}
                 value={formData.hours}
-                onChange={(e) => setFormData({ ...formData, hours: e.target.value })}
+                onChange={(e) => setFormData((prev) => ({ ...prev, hours: e.target.value }))}
                 disabled={createMutation.isPending || updateMutation.isPending}
               />
 
               <DatePicker
                 label="Date"
                 value={formData.date}
-                onChange={(date) => date && setFormData({ ...formData, date })}
+                onChange={(date) => date && setFormData((prev) => ({ ...prev, date }))}
                 slotProps={{
                   textField: {
                     fullWidth: true,
@@ -339,7 +365,7 @@ const WorkEntriesPage: React.FC = () => {
                 multiline
                 rows={3}
                 value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
                 disabled={createMutation.isPending || updateMutation.isPending}
               />
             </DialogContent>

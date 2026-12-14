@@ -91,6 +91,20 @@ describe('Database Initialization', () => {
       expect(queries.some(q => q.includes('CREATE TABLE IF NOT EXISTS work_entries'))).toBe(true);
     });
 
+    test('should migrate legacy epoch work entry dates', async () => {
+      const db = getDatabase();
+      await initializeDatabase();
+
+      const queries = db.run.mock.calls.map(call => call[0]);
+
+      expect(queries.some(query => (
+        query.includes('UPDATE work_entries') &&
+        query.includes("strftime('%Y-%m-%d', date / 1000, 'unixepoch')") &&
+        query.includes("WHERE typeof(date) IN ('integer', 'real')") &&
+        query.includes("AND strftime('%Y-%m-%d', date / 1000, 'unixepoch') IS NOT NULL")
+      ))).toBe(true);
+    });
+
     test('should create indexes for performance', async () => {
       const db = getDatabase();
       await initializeDatabase();

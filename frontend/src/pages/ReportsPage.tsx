@@ -144,24 +144,30 @@ const ReportsPage: React.FC = () => {
               <Grid size={{ xs: 12, md: 6 }}>
                 <Box display="flex" gap={2}>
                   <Tooltip title="Export as CSV">
-                    <IconButton
-                      onClick={handleExportCsv}
-                      disabled={!selectedClientId || reportLoading}
-                      color="primary"
-                      size="large"
-                    >
-                      <CsvIcon />
-                    </IconButton>
+                    <span>
+                      <IconButton
+                        aria-label="Export as CSV"
+                        onClick={handleExportCsv}
+                        disabled={!selectedClientId || reportLoading}
+                        color="primary"
+                        size="large"
+                      >
+                        <CsvIcon />
+                      </IconButton>
+                    </span>
                   </Tooltip>
                   <Tooltip title="Export as PDF">
-                    <IconButton
-                      onClick={handleExportPdf}
-                      disabled={!selectedClientId || reportLoading}
-                      color="error"
-                      size="large"
-                    >
-                      <PdfIcon />
-                    </IconButton>
+                    <span>
+                      <IconButton
+                        aria-label="Export as PDF"
+                        onClick={handleExportPdf}
+                        disabled={!selectedClientId || reportLoading}
+                        color="error"
+                        size="large"
+                      >
+                        <PdfIcon />
+                      </IconButton>
+                    </span>
                   </Tooltip>
                 </Box>
               </Grid>

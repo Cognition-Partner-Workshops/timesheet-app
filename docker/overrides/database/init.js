@@ -1,6 +1,7 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const fs = require('fs');
+const { migrateLegacyWorkEntryDates } = require('./migrations');
 
 let db = null;
 let isClosing = false;
@@ -78,6 +79,8 @@ async function initializeDatabase() {
           FOREIGN KEY (user_email) REFERENCES users (email) ON DELETE CASCADE
         )
       `);
+
+      migrateLegacyWorkEntryDates(database);
 
       // Create indexes for better performance
       database.run(`CREATE INDEX IF NOT EXISTS idx_clients_user_email ON clients (user_email)`);

@@ -302,6 +302,36 @@ describe('Report Routes', () => {
   });
 
   describe('CSV Export Success Path', () => {
+    test('should format numeric and string dates in CSV records', async () => {
+      const mockClient = { id: 1, name: 'Test Client' };
+      const mockWorkEntries = [
+        { date: Date.UTC(2024, 0, 15), hours: 5, description: 'Numeric date', created_at: '2024-01-16' },
+        { date: '2024-02-20T12:30:00.000Z', hours: 3, description: 'String date', created_at: '2024-02-21' },
+        { date: String(Date.UTC(2024, 2, 10)), hours: 2, description: 'Numeric string date', created_at: '2024-03-11' }
+      ];
+      const writeRecords = jest.fn().mockRejectedValue(new Error('Stop after capturing records'));
+
+      mockDb.get.mockImplementation((query, params, callback) => {
+        callback(null, mockClient);
+      });
+
+      mockDb.all.mockImplementation((query, params, callback) => {
+        callback(null, mockWorkEntries);
+      });
+
+      const csvWriter = require('csv-writer');
+      csvWriter.createObjectCsvWriter.mockReturnValue({ writeRecords });
+
+      const response = await request(app).get('/api/reports/export/csv/1');
+
+      expect(response.status).toBe(500);
+      expect(writeRecords).toHaveBeenCalledWith([
+        { ...mockWorkEntries[0], date: '2024-01-15' },
+        { ...mockWorkEntries[1], date: '2024-02-20' },
+        { ...mockWorkEntries[2], date: '2024-03-10' }
+      ]);
+    });
+
     test('should handle CSV write error', async () => {
       const mockClient = { id: 1, name: 'Test Client' };
       const mockWorkEntries = [
