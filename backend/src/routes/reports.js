@@ -8,6 +8,22 @@ const fs = require('fs');
 
 const router = express.Router();
 
+const formatDate = (value) => {
+  if (typeof value === 'number' || (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value))) {
+    const date = new Date(Number(value));
+    if (!Number.isNaN(date.getTime())) {
+      return date.toISOString().slice(0, 10);
+    }
+  }
+
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString().slice(0, 10);
+};
+
 // All routes require authentication
 router.use(authenticateUser);
 
@@ -121,7 +137,12 @@ router.get('/export/csv/:clientId', (req, res) => {
             ]
           });
           
-          csvWriter.writeRecords(workEntries)
+          const records = workEntries.map((entry) => ({
+            ...entry,
+            date: formatDate(entry.date)
+          }));
+
+          csvWriter.writeRecords(records)
             .then(() => {
               // Send file and clean up
               res.download(tempPath, filename, (err) => {
@@ -216,7 +237,12 @@ router.get('/export/pdf/:clientId', (req, res) => {
           doc.moveDown(0.5);
           
           // Add work entries
-          workEntries.forEach((entry, index) => {
+          const formattedEntries = workEntries.map((entry) => ({
+            ...entry,
+            date: formatDate(entry.date)
+          }));
+
+          formattedEntries.forEach((entry, index) => {
             const y = doc.y;
             
             // Check if we need a new page
