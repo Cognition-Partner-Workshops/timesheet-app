@@ -15,6 +15,7 @@ knowledge:
   - name: test
     contents: |
       cd backend && npm test
+      cd frontend && npm run test:coverage
   - name: build
     contents: |
       cd frontend && npm run build
