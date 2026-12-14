@@ -313,7 +313,7 @@ const WorkEntriesPage: React.FC = () => {
               )}
               <FormControl fullWidth margin="dense" required>
                 <InputLabel id="work-entry-client-label">Client</InputLabel>
-                <Select
+                <Select<number | ''>
                   labelId="work-entry-client-label"
                   value={formData.clientId}
                   label="Client"
