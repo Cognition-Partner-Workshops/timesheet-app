@@ -41,7 +41,7 @@ const WorkEntriesPage: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<WorkEntry | null>(null);
   const [formData, setFormData] = useState({
-    clientId: 0,
+    clientId: '' as number | '',
     hours: '',
     description: '',
     date: new Date(),
@@ -110,7 +110,7 @@ const WorkEntriesPage: React.FC = () => {
     } else {
       setEditingEntry(null);
       setFormData({
-        clientId: 0,
+        clientId: '',
         hours: '',
         description: '',
         date: new Date(),
@@ -124,7 +124,7 @@ const WorkEntriesPage: React.FC = () => {
     setOpen(false);
     setEditingEntry(null);
     setFormData({
-      clientId: 0,
+      clientId: '',
       hours: '',
       description: '',
       date: new Date(),
@@ -312,12 +312,18 @@ const WorkEntriesPage: React.FC = () => {
                 </Alert>
               )}
               <FormControl fullWidth margin="dense" required>
-                <InputLabel>Client</InputLabel>
+                <InputLabel id="work-entry-client-label">Client</InputLabel>
                 <Select
+                  labelId="work-entry-client-label"
                   value={formData.clientId}
-                  onChange={(e) => setFormData({ ...formData, clientId: Number(e.target.value) })}
+                  label="Client"
+                  onChange={(event) => setFormData((prev) => ({
+                    ...prev,
+                    clientId: event.target.value === '' ? '' : Number(event.target.value),
+                  }))}
                   disabled={createMutation.isPending || updateMutation.isPending}
                 >
+                  <MenuItem value="">Select a client</MenuItem>
                   {clients.map((client: { id: number; name: string }) => (
                     <MenuItem key={client.id} value={client.id}>
                       {client.name}
@@ -334,14 +340,14 @@ const WorkEntriesPage: React.FC = () => {
                 required
                 inputProps={{ min: 0.01, max: 24, step: 0.01 }}
                 value={formData.hours}
-                onChange={(e) => setFormData({ ...formData, hours: e.target.value })}
+                onChange={(e) => setFormData((prev) => ({ ...prev, hours: e.target.value }))}
                 disabled={createMutation.isPending || updateMutation.isPending}
               />
 
               <DatePicker
                 label="Date"
                 value={formData.date}
-                onChange={(date) => date && setFormData({ ...formData, date })}
+                onChange={(date) => date && setFormData((prev) => ({ ...prev, date }))}
                 slotProps={{
                   textField: {
                     fullWidth: true,
@@ -359,7 +365,7 @@ const WorkEntriesPage: React.FC = () => {
                 multiline
                 rows={3}
                 value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
                 disabled={createMutation.isPending || updateMutation.isPending}
               />
             </DialogContent>

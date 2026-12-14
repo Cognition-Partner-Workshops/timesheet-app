@@ -295,7 +295,7 @@ const ClientsPage: React.FC = () => {
               fullWidth
               required
               value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
               disabled={createMutation.isPending || updateMutation.isPending}
             />
             <TextField
@@ -303,7 +303,7 @@ const ClientsPage: React.FC = () => {
               label="Department"
               fullWidth
               value={formData.department}
-              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, department: e.target.value }))}
               disabled={createMutation.isPending || updateMutation.isPending}
             />
             <TextField
@@ -312,7 +312,7 @@ const ClientsPage: React.FC = () => {
               fullWidth
               type="email"
               value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
               disabled={createMutation.isPending || updateMutation.isPending}
             />
             <TextField
@@ -322,7 +322,7 @@ const ClientsPage: React.FC = () => {
               multiline
               rows={3}
               value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
               disabled={createMutation.isPending || updateMutation.isPending}
             />
           </DialogContent>
