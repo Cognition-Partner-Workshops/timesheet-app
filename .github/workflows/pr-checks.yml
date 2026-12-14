@@ -29,50 +29,76 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
-      - name: Install dependencies
+      - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
-      - name: Run npm audit
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run npm audit (frontend & backend)
         id: audit
-        working-directory: frontend
         continue-on-error: true
         run: |
           set +e
-          AUDIT_OUTPUT=$(npm audit --json 2>&1)
-          echo "$AUDIT_OUTPUT" > /tmp/audit-results.json
+          TOTAL_HIGH=0
+          TOTAL_CRITICAL=0
+          COMBINED_DETAILS=""
 
-          HIGH=$(echo "$AUDIT_OUTPUT" | jq -r '.metadata.vulnerabilities.high // 0')
-          CRITICAL=$(echo "$AUDIT_OUTPUT" | jq -r '.metadata.vulnerabilities.critical // 0')
-          TOTAL_SEVERE=$((HIGH + CRITICAL))
+          for DIR in frontend backend; do
+            AUDIT_OUTPUT=$(cd "$DIR" && npm audit --json 2>&1)
+            echo "$AUDIT_OUTPUT" > "/tmp/audit-results-${DIR}.json"
 
-          echo "high=$HIGH" >> "$GITHUB_OUTPUT"
-          echo "critical=$CRITICAL" >> "$GITHUB_OUTPUT"
+            DIR_HIGH=$(echo "$AUDIT_OUTPUT" | jq -r '.metadata.vulnerabilities.high // 0' 2>/dev/null || echo 0)
+            DIR_CRITICAL=$(echo "$AUDIT_OUTPUT" | jq -r '.metadata.vulnerabilities.critical // 0' 2>/dev/null || echo 0)
+            DIR_HIGH=${DIR_HIGH:-0}
+            DIR_CRITICAL=${DIR_CRITICAL:-0}
+            DIR_SEVERE=$((DIR_HIGH + DIR_CRITICAL))
+
+            TOTAL_HIGH=$((TOTAL_HIGH + DIR_HIGH))
+            TOTAL_CRITICAL=$((TOTAL_CRITICAL + DIR_CRITICAL))
+
+            echo "${DIR}/: ${DIR_HIGH} high, ${DIR_CRITICAL} critical"
+
+            if [ "$DIR_SEVERE" -gt 0 ]; then
+              DIR_DETAILS=$(echo "$AUDIT_OUTPUT" | jq -r --arg dir "$DIR" '
+                .vulnerabilities | to_entries[] |
+                select(.value.severity == "high" or .value.severity == "critical") |
+                "- [\(.value.severity | ascii_upcase)] [\($dir)/] \(.key)@\(.value.range): \(.value.via | if type == "array" then (map(if type == "object" then .title // .url else . end) | join(", ")) else . end)"
+              ' 2>/dev/null || echo "- [${DIR}/] Could not parse vulnerability details")
+
+              if [ -n "$COMBINED_DETAILS" ]; then
+                COMBINED_DETAILS="${COMBINED_DETAILS}"$'\n'"${DIR_DETAILS}"
+              else
+                COMBINED_DETAILS="${DIR_DETAILS}"
+              fi
+            fi
+          done
+
+          TOTAL_SEVERE=$((TOTAL_HIGH + TOTAL_CRITICAL))
+
+          echo "high=$TOTAL_HIGH" >> "$GITHUB_OUTPUT"
+          echo "critical=$TOTAL_CRITICAL" >> "$GITHUB_OUTPUT"
           echo "total_severe=$TOTAL_SEVERE" >> "$GITHUB_OUTPUT"
-
-          VULN_DETAILS=$(echo "$AUDIT_OUTPUT" | jq -r '
-            .vulnerabilities | to_entries[] |
-            select(.value.severity == "high" or .value.severity == "critical") |
-            "- [\(.value.severity | ascii_upcase)] \(.key)@\(.value.range): \(.value.via | if type == "array" then (map(if type == "object" then .title // .url else . end) | join(", ")) else . end)"
-          ' 2>/dev/null || echo "Could not parse vulnerability details")
 
           # Pass vuln details via output (escape newlines)
           {
             echo "vuln_details<<VULN_EOF"
-            echo "$VULN_DETAILS"
+            echo "$COMBINED_DETAILS"
             echo "VULN_EOF"
           } >> "$GITHUB_OUTPUT"
 
           if [ "$TOTAL_SEVERE" -gt 0 ]; then
             echo "has_vulnerabilities=true" >> "$GITHUB_OUTPUT"
-            echo "Found $TOTAL_SEVERE high/critical vulnerabilities"
-            echo "$VULN_DETAILS"
+            echo "Found $TOTAL_SEVERE high/critical vulnerabilities across frontend/ and backend/"
+            echo "$COMBINED_DETAILS"
             exit 1
           else
             echo "has_vulnerabilities=false" >> "$GITHUB_OUTPUT"
-            echo "No high/critical vulnerabilities found."
+            echo "No high/critical vulnerabilities found in frontend/ or backend/."
           fi
 
       - name: Comment findings on PR
@@ -83,7 +109,7 @@ jobs:
           COMMENT=$(cat <<'EOF'
           ## Security Audit Failed – CVE Detection
 
-          **npm audit** found **${{ steps.audit.outputs.total_severe }} high/critical vulnerability(ies)** (${{ steps.audit.outputs.high }} high, ${{ steps.audit.outputs.critical }} critical) in `frontend/` dependencies.
+          **npm audit** found **${{ steps.audit.outputs.total_severe }} high/critical vulnerability(ies)** (${{ steps.audit.outputs.high }} high, ${{ steps.audit.outputs.critical }} critical) across `frontend/` and `backend/` dependencies.
 
           ### Vulnerabilities
 
@@ -91,7 +117,7 @@ jobs:
 
           ### Recommended Fix
 
-          In the `frontend/` directory, upgrade the affected packages to patched versions. Run `npm audit fix` or manually bump versions in `package.json`, then verify with `npm audit` and `npm run build`.
+          In the affected `frontend/` and/or `backend/` directory, upgrade the affected packages to patched versions. Run `npm audit fix` or manually bump versions in `package.json`, then verify with `npm audit` and run the build/test suite.
           EOF
           )
 
@@ -119,7 +145,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Install dependencies
         working-directory: frontend
@@ -230,7 +256,7 @@ jobs:
           AUDIT_DETAILS: ${{ needs.security-audit.outputs.vuln_details }}
         run: |
           PROMPT=$(cat <<PROMPT_END
-          The npm security audit on PR #${PR_NUMBER} in repository ${REPO} on branch '${PR_BRANCH}' found ${AUDIT_TOTAL} high/critical CVE(s) in frontend dependencies.
+          The npm security audit on PR #${PR_NUMBER} in repository ${REPO} on branch '${PR_BRANCH}' found ${AUDIT_TOTAL} high/critical CVE(s) in frontend/ and/or backend/ dependencies.
 
           This branch has a security issue identified by npm audit. Please correct it — this is a one-time automated remediation attempt before the PR is merged.
 
@@ -239,7 +265,7 @@ jobs:
 
           Instructions:
           1. Clone the repository ${REPO} and checkout branch '${PR_BRANCH}'.
-          2. In the frontend/ directory, review package.json and package-lock.json.
+          2. In the affected frontend/ and/or backend/ directory, review package.json and package-lock.json.
           3. For each high/critical vulnerability, upgrade the affected package to a patched version that resolves the CVE.
           4. Run \`npm audit\` to verify the fixes resolve the CVEs.
           5. Run \`npm run build\` to ensure nothing is broken.
@@ -296,7 +322,7 @@ jobs:
             COMMENT=$(cat <<EOF
           ## Devin CVE Auto-Fix — Remediation In Progress
 
-          npm audit identified ${AUDIT_TOTAL} high/critical vulnerability(ies) in frontend dependencies. A Devin session has been automatically created for a **one-time remediation attempt** before merge.
+          npm audit identified ${AUDIT_TOTAL} high/critical vulnerability(ies) in frontend/ and/or backend/ dependencies. A Devin session has been automatically created for a **one-time remediation attempt** before merge.
 
           **Devin Session:** ${SESSION_URL}
 
