@@ -146,6 +146,7 @@ const ReportsPage: React.FC = () => {
                   <Tooltip title="Export as CSV">
                     <span>
                       <IconButton
+                        aria-label="Export as CSV"
                         onClick={handleExportCsv}
                         disabled={!selectedClientId || reportLoading}
                         color="primary"
@@ -158,6 +159,7 @@ const ReportsPage: React.FC = () => {
                   <Tooltip title="Export as PDF">
                     <span>
                       <IconButton
+                        aria-label="Export as PDF"
                         onClick={handleExportPdf}
                         disabled={!selectedClientId || reportLoading}
                         color="error"
