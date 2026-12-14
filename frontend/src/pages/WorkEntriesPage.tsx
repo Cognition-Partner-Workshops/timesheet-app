@@ -45,13 +45,14 @@ const WorkEntriesPage: React.FC = () => {
     description: '',
     date: new Date(),
   });
+  const [filterClientId, setFilterClientId] = useState<number | ''>('');
   const [error, setError] = useState('');
 
   const queryClient = useQueryClient();
 
   const { data: workEntriesData, isLoading: entriesLoading } = useQuery({
-    queryKey: ['workEntries'],
-    queryFn: () => apiClient.getWorkEntries(),
+    queryKey: ['workEntries', filterClientId],
+    queryFn: () => apiClient.getWorkEntries(filterClientId || undefined),
   });
 
   const { data: clientsData, isLoading: clientsLoading } = useQuery({
@@ -211,6 +212,20 @@ const WorkEntriesPage: React.FC = () => {
           </Paper>
         ) : (
           <Paper>
+            <TextField
+              select
+              label="Filter by client"
+              value={filterClientId}
+              onChange={(event) => setFilterClientId(event.target.value === '' ? '' : Number(event.target.value))}
+              sx={{ m: 2, minWidth: 220 }}
+            >
+              <MenuItem value="">All clients</MenuItem>
+              {clients.map((client: { id: number; name: string }) => (
+                <MenuItem key={client.id} value={client.id}>
+                  {client.name}
+                </MenuItem>
+              ))}
+            </TextField>
             <TableContainer>
               <Table>
                 <TableHead>
@@ -274,7 +289,9 @@ const WorkEntriesPage: React.FC = () => {
                     <TableRow>
                       <TableCell colSpan={5} align="center">
                         <Typography color="text.secondary" sx={{ py: 3 }}>
-                          No work entries found. Add your first work entry to get started.
+                          {filterClientId
+                            ? 'No work entries for this client.'
+                            : 'No work entries found. Add your first work entry to get started.'}
                         </Typography>
                       </TableCell>
                     </TableRow>
