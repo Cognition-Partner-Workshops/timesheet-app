@@ -100,7 +100,8 @@ describe('Database Initialization', () => {
       expect(queries.some(query => (
         query.includes('UPDATE work_entries') &&
         query.includes("strftime('%Y-%m-%d', date / 1000, 'unixepoch')") &&
-        query.includes("WHERE typeof(date) IN ('integer', 'real')")
+        query.includes("WHERE typeof(date) IN ('integer', 'real')") &&
+        query.includes("AND strftime('%Y-%m-%d', date / 1000, 'unixepoch') IS NOT NULL")
       ))).toBe(true);
     });
 

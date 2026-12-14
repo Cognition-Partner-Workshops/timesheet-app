@@ -83,6 +83,7 @@ async function initializeDatabase() {
         UPDATE work_entries
         SET date = strftime('%Y-%m-%d', date / 1000, 'unixepoch')
         WHERE typeof(date) IN ('integer', 'real')
+          AND strftime('%Y-%m-%d', date / 1000, 'unixepoch') IS NOT NULL
       `);
 
       // Create indexes for better performance
