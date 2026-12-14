@@ -28,6 +28,7 @@ import {
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { getApiErrorMessage } from '../api/errors';
 import { type Client } from '../types/api';
 
 const ClientsPage: React.FC = () => {
@@ -51,8 +52,7 @@ const ClientsPage: React.FC = () => {
       handleClose();
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to create client');
+      setError(getApiErrorMessage(err, 'Failed to create client'));
     },
   });
 
@@ -64,8 +64,7 @@ const ClientsPage: React.FC = () => {
       handleClose();
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to update client');
+      setError(getApiErrorMessage(err, 'Failed to update client'));
     },
   });
 
@@ -75,8 +74,7 @@ const ClientsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['clients'] });
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to delete client');
+      setError(getApiErrorMessage(err, 'Failed to delete client'));
     },
   });
 
@@ -86,8 +84,7 @@ const ClientsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['clients'] });
     },
     onError: (err: unknown) => {
-      const error = err as { response?: { data?: { error?: string } } };
-      setError(error.response?.data?.error || 'Failed to delete all clients');
+      setError(getApiErrorMessage(err, 'Failed to delete all clients'));
     },
   });
 
@@ -188,7 +185,7 @@ const ClientsPage: React.FC = () => {
         </Box>
       </Box>
 
-      {error && (
+      {error && !open && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
           {error}
         </Alert>
@@ -286,6 +283,11 @@ const ClientsPage: React.FC = () => {
         </DialogTitle>
         <form onSubmit={handleSubmit}>
           <DialogContent>
+            {error && open && (
+              <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
+                {error}
+              </Alert>
+            )}
             <TextField
               autoFocus
               margin="dense"
