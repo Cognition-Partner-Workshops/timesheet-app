@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Typography,
@@ -35,55 +35,37 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import apiClient from '../api/client';
 import { getApiErrorMessage } from '../api/errors';
-import {
-  type Client,
-  type CreateWorkEntryRequest,
-  type UpdateWorkEntryRequest,
-  type WorkEntry,
-} from '../types/api';
+import { type WorkEntry } from '../types/api';
 
-type ClientOption = Pick<Client, 'id' | 'name'>;
-
-type WorkEntryFormData = {
-  clientId: number | '';
-  hours: string;
-  description: string;
-  date: Date;
-};
-
-type WorkEntryFormDialogProps = {
-  open: boolean;
-  editingEntry: WorkEntry | null;
-  clients: ClientOption[];
-  onClose: () => void;
-  onCreate: (entryData: CreateWorkEntryRequest) => Promise<unknown>;
-  onUpdate: (id: number, entryData: UpdateWorkEntryRequest) => Promise<unknown>;
-  onEntrySaved: () => void;
-};
-
-const getInitialFormData = (entry: WorkEntry | null): WorkEntryFormData => ({
-  clientId: entry ? entry.client_id : '',
-  hours: entry ? entry.hours.toString() : '',
-  description: entry?.description || '',
-  date: entry ? new Date(entry.date) : new Date(),
-});
-
-const WorkEntryFormDialog: React.FC<WorkEntryFormDialogProps> = ({
-  open,
-  editingEntry,
-  clients,
-  onClose,
-  onCreate,
-  onUpdate,
-  onEntrySaved,
-}) => {
-  const [formData, setFormData] = useState<WorkEntryFormData>(() => getInitialFormData(editingEntry));
+const WorkEntriesPage: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<WorkEntry | null>(null);
+  const [formData, setFormData] = useState({
+    clientId: '' as number | '',
+    hours: '',
+    description: '',
+    date: new Date(),
+  });
+  const [filterClientId, setFilterClientId] = useState<number | ''>('');
   const [error, setError] = useState('');
 
+  const queryClient = useQueryClient();
+
+  const { data: workEntriesData, isLoading: entriesLoading } = useQuery({
+    queryKey: ['workEntries', filterClientId],
+    queryFn: () => apiClient.getWorkEntries(filterClientId || undefined),
+  });
+
+  const { data: clientsData, isLoading: clientsLoading } = useQuery({
+    queryKey: ['clients'],
+    queryFn: () => apiClient.getClients(),
+  });
+
   const createMutation = useMutation({
-    mutationFn: onCreate,
+    mutationFn: (entryData: { clientId: number; hours: number; description?: string; date: string }) =>
+      apiClient.createWorkEntry(entryData),
     onSuccess: () => {
-      onEntrySaved();
+      queryClient.invalidateQueries({ queryKey: ['workEntries'] });
       handleClose();
     },
     onError: (err: unknown) => {
@@ -92,9 +74,10 @@ const WorkEntryFormDialog: React.FC<WorkEntryFormDialogProps> = ({
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: UpdateWorkEntryRequest }) => onUpdate(id, data),
+    mutationFn: ({ id, data }: { id: number; data: { clientId?: number; hours?: number; description?: string; date?: string } }) =>
+      apiClient.updateWorkEntry(id, data),
     onSuccess: () => {
-      onEntrySaved();
+      queryClient.invalidateQueries({ queryKey: ['workEntries'] });
       handleClose();
     },
     onError: (err: unknown) => {
@@ -102,22 +85,55 @@ const WorkEntryFormDialog: React.FC<WorkEntryFormDialogProps> = ({
     },
   });
 
-  const isPending = createMutation.isPending || updateMutation.isPending;
-  const datePickerSlotProps = useMemo(() => ({
-    textField: {
-      fullWidth: true,
-      margin: 'dense' as const,
-      required: true,
-      disabled: isPending,
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => apiClient.deleteWorkEntry(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workEntries'] });
     },
-  }), [isPending]);
+    onError: (err: unknown) => {
+      setError(getApiErrorMessage(err, 'Failed to delete work entry'));
+    },
+  });
 
-  const handleClose = () => {
-    onClose();
+  const workEntries = workEntriesData?.workEntries || [];
+  const clients = clientsData?.clients || [];
+
+  const handleOpen = (entry?: WorkEntry) => {
+    if (entry) {
+      setEditingEntry(entry);
+      setFormData({
+        clientId: entry.client_id,
+        hours: entry.hours.toString(),
+        description: entry.description || '',
+        date: new Date(entry.date),
+      });
+    } else {
+      setEditingEntry(null);
+      setFormData({
+        clientId: '',
+        hours: '',
+        description: '',
+        date: new Date(),
+      });
+    }
+    setError('');
+    setOpen(true);
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleClose = () => {
+    setOpen(false);
+    setEditingEntry(null);
+    setFormData({
+      clientId: '',
+      hours: '',
+      description: '',
+      date: new Date(),
+    });
+    setError('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
     setError('');
 
     if (!formData.clientId) {
@@ -151,141 +167,6 @@ const WorkEntryFormDialog: React.FC<WorkEntryFormDialogProps> = ({
     } else {
       createMutation.mutate(entryData);
     }
-  };
-
-  return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>
-        {editingEntry ? 'Edit Work Entry' : 'Add New Work Entry'}
-      </DialogTitle>
-      <form onSubmit={handleSubmit}>
-        <DialogContent>
-          {error && (
-            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
-              {error}
-            </Alert>
-          )}
-          <FormControl fullWidth margin="dense" required>
-            <InputLabel id="work-entry-client-label">Client</InputLabel>
-            <Select<number | ''>
-              labelId="work-entry-client-label"
-              value={formData.clientId}
-              label="Client"
-              onChange={(event) => setFormData((prev) => ({
-                ...prev,
-                clientId: event.target.value === '' ? '' : Number(event.target.value),
-              }))}
-              disabled={isPending}
-            >
-              <MenuItem value="">Select a client</MenuItem>
-              {clients.map((client) => (
-                <MenuItem key={client.id} value={client.id}>
-                  {client.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <TextField
-            margin="dense"
-            label="Hours"
-            type="number"
-            fullWidth
-            required
-            inputProps={{ min: 0.01, max: 24, step: 0.01 }}
-            value={formData.hours}
-            onChange={(event) => setFormData((prev) => ({ ...prev, hours: event.target.value }))}
-            disabled={isPending}
-          />
-
-          <DatePicker
-            label="Date"
-            value={formData.date}
-            onChange={(date) => date && setFormData((prev) => ({ ...prev, date }))}
-            slotProps={datePickerSlotProps}
-          />
-
-          <TextField
-            margin="dense"
-            label="Description"
-            fullWidth
-            multiline
-            rows={3}
-            value={formData.description}
-            onChange={(event) => setFormData((prev) => ({ ...prev, description: event.target.value }))}
-            disabled={isPending}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleClose} disabled={isPending}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={isPending}
-          >
-            {isPending ? (
-              <CircularProgress size={24} />
-            ) : (
-              editingEntry ? 'Update' : 'Create'
-            )}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
-  );
-};
-
-const WorkEntriesPage: React.FC = () => {
-  const [open, setOpen] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<WorkEntry | null>(null);
-  const [filterClientId, setFilterClientId] = useState<number | ''>('');
-  const [error, setError] = useState('');
-
-  const queryClient = useQueryClient();
-
-  const { data: workEntriesData, isLoading: entriesLoading } = useQuery({
-    queryKey: ['workEntries', filterClientId],
-    queryFn: () => apiClient.getWorkEntries(filterClientId || undefined),
-  });
-
-  const { data: clientsData, isLoading: clientsLoading } = useQuery({
-    queryKey: ['clients'],
-    queryFn: () => apiClient.getClients(),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => apiClient.deleteWorkEntry(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workEntries'] });
-    },
-    onError: (err: unknown) => {
-      setError(getApiErrorMessage(err, 'Failed to delete work entry'));
-    },
-  });
-
-  const workEntries = workEntriesData?.workEntries || [];
-  const clients = clientsData?.clients || [];
-
-  const handleOpen = (entry?: WorkEntry) => {
-    if (entry) {
-      setEditingEntry(entry);
-    } else {
-      setEditingEntry(null);
-    }
-    setError('');
-    setOpen(true);
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    setEditingEntry(null);
-    setError('');
-  };
-
-  const handleEntrySaved = () => {
-    void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
   };
 
   const handleDelete = (entry: WorkEntry) => {
@@ -419,17 +300,93 @@ const WorkEntriesPage: React.FC = () => {
           </Paper>
         )}
 
-        {open && (
-          <WorkEntryFormDialog
-            open={open}
-            editingEntry={editingEntry}
-            clients={clients}
-            onClose={handleClose}
-            onCreate={(entryData) => apiClient.createWorkEntry(entryData)}
-            onUpdate={(id, entryData) => apiClient.updateWorkEntry(id, entryData)}
-            onEntrySaved={handleEntrySaved}
-          />
-        )}
+        <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+          <DialogTitle>
+            {editingEntry ? 'Edit Work Entry' : 'Add New Work Entry'}
+          </DialogTitle>
+          <form onSubmit={handleSubmit}>
+            <DialogContent>
+              {error && open && (
+                <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
+                  {error}
+                </Alert>
+              )}
+              <FormControl fullWidth margin="dense" required>
+                <InputLabel id="work-entry-client-label">Client</InputLabel>
+                <Select<number | ''>
+                  labelId="work-entry-client-label"
+                  value={formData.clientId}
+                  label="Client"
+                  onChange={(event) => setFormData((prev) => ({
+                    ...prev,
+                    clientId: event.target.value === '' ? '' : Number(event.target.value),
+                  }))}
+                  disabled={createMutation.isPending || updateMutation.isPending}
+                >
+                  <MenuItem value="">Select a client</MenuItem>
+                  {clients.map((client: { id: number; name: string }) => (
+                    <MenuItem key={client.id} value={client.id}>
+                      {client.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              <TextField
+                margin="dense"
+                label="Hours"
+                type="number"
+                fullWidth
+                required
+                inputProps={{ min: 0.01, max: 24, step: 0.01 }}
+                value={formData.hours}
+                onChange={(e) => setFormData((prev) => ({ ...prev, hours: e.target.value }))}
+                disabled={createMutation.isPending || updateMutation.isPending}
+              />
+
+              <DatePicker
+                label="Date"
+                value={formData.date}
+                onChange={(date) => date && setFormData((prev) => ({ ...prev, date }))}
+                slotProps={{
+                  textField: {
+                    fullWidth: true,
+                    margin: 'dense',
+                    required: true,
+                    disabled: createMutation.isPending || updateMutation.isPending,
+                  },
+                }}
+              />
+
+              <TextField
+                margin="dense"
+                label="Description"
+                fullWidth
+                multiline
+                rows={3}
+                value={formData.description}
+                onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
+                disabled={createMutation.isPending || updateMutation.isPending}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={handleClose} disabled={createMutation.isPending || updateMutation.isPending}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                {createMutation.isPending || updateMutation.isPending ? (
+                  <CircularProgress size={24} />
+                ) : (
+                  editingEntry ? 'Update' : 'Create'
+                )}
+              </Button>
+            </DialogActions>
+          </form>
+        </Dialog>
       </Box>
     </LocalizationProvider>
   );
